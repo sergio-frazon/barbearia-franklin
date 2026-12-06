@@ -1,0 +1,11 @@
+node_modules
+dist
+*.log
+*.tsbuildinfo
+
+# segredos e configurações locais
+.env
+.env.*
+!.env.example
+.vercel
+.claude/settings.local.json
