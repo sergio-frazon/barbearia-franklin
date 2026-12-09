@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useEditor } from '../components/AppointmentEditor';
 import { Button, Empty, ErrorNote, Loading, useToast } from '../components/ui';
-import { listAppointments, revenueOf, setPaid } from '../lib/api';
+import { appointmentItems, listAppointments, revenueOf, setPaid } from '../lib/api';
 import { capitalize, fmt, hhmm, money } from '../lib/format';
 import { useApp, useLoad } from '../state/AppState';
 
@@ -42,10 +42,13 @@ export function Caixa() {
   const total = revenueOf(paid);
 
   const byService = new Map<string, { n: number; sum: number }>();
-  paid.forEach((a) => {
-    const cur = byService.get(a.service_name) ?? { n: 0, sum: 0 };
-    byService.set(a.service_name, { n: cur.n + 1, sum: cur.sum + a.price });
-  });
+  // combos (ex.: cabelo e barba + sobrancelha) entram em cada serviço separado
+  paid.forEach((a) =>
+    appointmentItems(a).forEach((i) => {
+      const cur = byService.get(i.name) ?? { n: 0, sum: 0 };
+      byService.set(i.name, { n: cur.n + 1, sum: cur.sum + i.price });
+    }),
+  );
   const report = [...byService.entries()].sort((a, b) => b[1].sum - a[1].sum);
   const max = report[0]?.[1].sum ?? 1;
 

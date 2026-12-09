@@ -12,8 +12,10 @@ import {
   type Booked,
   type BookingInfo,
   type Busy,
+  type PublicService,
 } from '../lib/publicApi';
 import { isConfigured } from '../lib/supabase';
+import { toggleServiceId } from '../lib/types';
 
 /** data 'yyyy-mm-dd' como Date ao meio-dia local, só para rótulos */
 const asDate = (day: string) => new Date(`${day}T12:00:00`);
@@ -26,7 +28,10 @@ export function Agendar() {
   const [info, setInfo] = useState<BookingInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [serviceId, setServiceId] = useState<string | null>(null);
+  /** serviços escolhidos, na ordem em que o cliente tocou */
+  const [serviceIds, setServiceIds] = useState<string[]>([]);
+  /** serviço cuja foto aparece (o último tocado) */
+  const [photoId, setPhotoId] = useState<string | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -61,7 +66,19 @@ export function Agendar() {
   useEffect(loadInfo, [loadInfo]);
 
   const services = info?.services ?? [];
-  const service = services.find((s) => s.id === serviceId) ?? null;
+  const chosen = useMemo(
+    () => serviceIds.map((id) => services.find((s) => s.id === id)).filter((s): s is PublicService => !!s),
+    [serviceIds, services],
+  );
+  /** o pacote escolhido: nomes unidos, valores e tempos somados */
+  const combo = chosen.length
+    ? {
+        name: chosen.map((s) => s.name).join(' + '),
+        price: chosen.reduce((t, s) => t + s.price, 0),
+        duration: chosen.reduce((t, s) => t + s.duration_min, 0),
+      }
+    : null;
+  const photoService = services.find((s) => s.id === photoId && serviceIds.includes(s.id)) ?? null;
   const days = useMemo(() => (info?.work_days ? nextWorkDays(info.work_days, 14) : []), [info]);
 
   // baixa as fotos dos serviços antes do clique, para trocar sem atraso
@@ -109,8 +126,9 @@ export function Agendar() {
   }, []);
 
   const slots = useMemo(
-    () => (info && day && service && busy ? publicSlots(day, info, service.duration_min, busy) : []),
-    [info, day, service, busy],
+    () => (info && day && combo && busy ? publicSlots(day, info, combo.duration, busy) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [info, day, combo?.duration, busy],
   );
   const freeCount = slots.filter((s) => s.free).length;
 
@@ -119,10 +137,14 @@ export function Agendar() {
     if (time && slots.length && !slots.some((s) => s.time === time && s.free)) setTime(null);
   }, [slots, time]);
 
-  const pickService = (id: string) => {
-    setServiceId(id);
+  /** toca para incluir, toca de novo para tirar; dá para combinar vários */
+  const toggleService = (id: string) => {
+    const adding = !serviceIds.includes(id);
+    setServiceIds((ids) => toggleServiceId(ids, id, services));
     setTime(null);
     setErrors((e) => ({ ...e, service: '' }));
+    if (!adding) return;
+    setPhotoId(id);
     // mostra a foto do serviço, que fica logo abaixo da lista
     window.setTimeout(
       () => document.querySelector('.bk-service-photo')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
@@ -142,7 +164,7 @@ export function Agendar() {
     const errs: Record<string, string> = {};
     const cleanName = name.trim().replace(/\s+/g, ' ');
     const digits = onlyDigits(phone);
-    if (!service) errs.service = 'Escolha um serviço.';
+    if (!combo) errs.service = 'Escolha pelo menos um serviço.';
     if (!day || !time) errs.time = 'Escolha um horário livre.';
     if (cleanName.length < 2) errs.name = 'Informe seu nome.';
     if (digits.length < 10 || digits.length > 11) errs.phone = 'Informe o WhatsApp com DDD.';
@@ -151,13 +173,13 @@ export function Agendar() {
 
     // robô preencheu o campo escondido: finge sucesso e não grava nada
     if (trap) {
-      setDone({ id: '', starts_at: '', ends_at: '', service_name: service!.name, price: service!.price });
+      setDone({ id: '', starts_at: '', ends_at: '', service_name: combo!.name, price: combo!.price });
       return;
     }
 
     setSending(true);
     try {
-      const b = await book({ name: cleanName, phone: digits, serviceId: service!.id, day: day!, time: time! });
+      const b = await book({ name: cleanName, phone: digits, serviceIds, day: day!, time: time! });
       setDone(b);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
@@ -169,7 +191,7 @@ export function Agendar() {
         timeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
       if (err.code === 'INVALID_SERVICE') {
-        setServiceId(null);
+        setServiceIds([]);
         loadInfo();
       }
     } finally {
@@ -180,7 +202,8 @@ export function Agendar() {
   const restart = () => {
     setDone(null);
     setTime(null);
-    setServiceId(null);
+    setServiceIds([]);
+    setPhotoId(null);
     setSubmitError(null);
     setTick((t) => t + 1);
     window.scrollTo({ top: 0 });
@@ -275,6 +298,35 @@ export function Agendar() {
     );
   }
 
+  const mains = services.filter((s) => !s.is_addon);
+  const addons = services.filter((s) => s.is_addon);
+  const renderService = (s: PublicService, addon: boolean) => {
+    const on = serviceIds.includes(s.id);
+    return (
+      <button
+        type="button"
+        key={s.id}
+        role={addon ? 'checkbox' : 'radio'}
+        aria-checked={on}
+        className={`bk-service ${on ? 'is-on' : ''}`}
+        onClick={() => toggleService(s.id)}
+      >
+        <span className="bk-service-name">
+          {addon ? `+ ${s.name}` : s.name}
+          <span className={`bk-check ${addon ? '' : 'is-round'}`} aria-hidden>
+            {on && <Check size={14} strokeWidth={3} />}
+          </span>
+        </span>
+        <span className="bk-service-meta">
+          <span className="num">{money(s.price)}</span>
+          <span>
+            <Clock size={13} aria-hidden /> {s.duration_min} min
+          </span>
+        </span>
+      </button>
+    );
+  };
+
   return (
     <div className="bk">
       {header}
@@ -282,32 +334,36 @@ export function Agendar() {
         {/* 1. serviço */}
         <section className="bk-step" aria-labelledby="bk-s1">
           <h2 id="bk-s1" className="bk-step-title">
-            <span className="bk-n">1</span> Serviço
+            <span className="bk-n">1</span> Serviços
           </h2>
-          <div className="bk-services" role="radiogroup" aria-label="Serviço">
-            {services.map((s) => (
-              <button
-                type="button"
-                key={s.id}
-                role="radio"
-                aria-checked={s.id === serviceId}
-                className={`bk-service ${s.id === serviceId ? 'is-on' : ''}`}
-                onClick={() => pickService(s.id)}
-              >
-                <span className="bk-service-name">{s.name}</span>
-                <span className="bk-service-meta">
-                  <span className="num">{money(s.price)}</span>
-                  <span>
-                    <Clock size={13} aria-hidden /> {s.duration_min} min
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-          {service && serviceImage(service.name) && (
-            <figure className="bk-service-photo" key={service.id}>
-              <img src={serviceImage(service.name)} alt={`Exemplo de ${service.name}`} />
-              <figcaption>{service.name}</figcaption>
+          {mains.length > 0 && (
+            <>
+              <p className="bk-group-title">Escolha um serviço</p>
+              <div className="bk-services" role="radiogroup" aria-label="Serviço principal">
+                {mains.map((s) => renderService(s, false))}
+              </div>
+            </>
+          )}
+          {addons.length > 0 && (
+            <>
+              <p className="bk-group-title">
+                Adicionais <span>opcional · pode somar ao serviço ou marcar sozinho</span>
+              </p>
+              <div className="bk-services" role="group" aria-label="Adicionais">
+                {addons.map((s) => renderService(s, true))}
+              </div>
+            </>
+          )}
+          {combo && chosen.length > 1 && (
+            <p className="bk-combo" aria-live="polite">
+              <strong>{chosen.length} serviços</strong> · {combo.duration} min ·{' '}
+              <span className="num">{money(combo.price)}</span>
+            </p>
+          )}
+          {photoService && serviceImage(photoService.name) && (
+            <figure className="bk-service-photo" key={photoService.id}>
+              <img src={serviceImage(photoService.name)} alt={`Exemplo de ${photoService.name}`} />
+              <figcaption>{photoService.name}</figcaption>
             </figure>
           )}
           {errors.service && <p className="field-error">{errors.service}</p>}
@@ -347,7 +403,7 @@ export function Agendar() {
           <h2 id="bk-s3" className="bk-step-title">
             <span className="bk-n">3</span> Horário
           </h2>
-          {!service ? (
+          {!combo ? (
             <p className="bk-hint">
               <Scissors size={15} aria-hidden /> Escolha um serviço para ver os horários.
             </p>
@@ -435,13 +491,13 @@ export function Agendar() {
         )}
         <div className="bk-bar">
           <div className="bk-bar-summary">
-            {service ? (
+            {combo ? (
               <>
-                <strong>{service.name}</strong>
+                <strong>{combo.name}</strong>
                 <span>
                   {day && time ? `${capitalize(fmt(asDate(day), 'EEEE').slice(0, 3))}, ${fmt(asDate(day), "d 'de' MMM")} às ${time}` : 'Escolha um horário'}
                   {' · '}
-                  <span className="num">{money(service.price)}</span>
+                  <span className="num">{money(combo.price)}</span>
                 </span>
               </>
             ) : (

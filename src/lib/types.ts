@@ -7,6 +7,25 @@ export interface Service {
   duration_min: number;
   active: boolean;
   sort_order: number;
+  /** adicional: soma a um serviço principal ou vai sozinho; principal é no máximo 1 por horário */
+  is_addon: boolean;
+}
+
+/**
+ * Escolher/desmarcar um serviço respeitando a regra: no máximo um principal
+ * (tocar em outro troca), adicionais se somam livremente.
+ */
+export function toggleServiceId<T extends { id: string; is_addon?: boolean }>(
+  ids: string[],
+  id: string,
+  all: T[],
+): string[] {
+  if (ids.includes(id)) return ids.filter((x) => x !== id);
+  const svc = all.find((s) => s.id === id);
+  if (svc?.is_addon) return [...ids, id];
+  // principal: tira o principal anterior e coloca este na frente
+  const addons = ids.filter((x) => all.find((s) => s.id === x)?.is_addon);
+  return [id, ...addons];
 }
 
 export interface Client {
@@ -17,12 +36,24 @@ export interface Client {
   created_at: string;
 }
 
+/** um serviço dentro de um agendamento, com o preço cobrado na época */
+export interface AppointmentItem {
+  service_id: string | null;
+  name: string;
+  price: number;
+  duration_min: number;
+}
+
 export interface Appointment {
   id: string;
   client_id: string;
   service_id: string | null;
+  /** nomes unidos por " + " quando há mais de um serviço */
   service_name: string;
+  /** soma dos serviços */
   price: number;
+  /** serviços do horário (vazio só em registros antigos ainda não migrados) */
+  items?: AppointmentItem[];
   starts_at: string;
   ends_at: string;
   status: AppointmentStatus;

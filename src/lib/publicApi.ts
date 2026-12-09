@@ -14,6 +14,8 @@ export interface PublicService {
   name: string;
   price: number;
   duration_min: number;
+  /** adicional (sobrancelha, depilação): soma ao principal ou vai sozinho */
+  is_addon?: boolean;
 }
 
 export interface BookingInfo {
@@ -46,6 +48,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_TIME: 'Esse horário não está mais disponível. Escolha outro.',
   TOO_MANY: 'Esse WhatsApp já tem 2 horários marcados. Para marcar mais, fale com o Franklin.',
   SLOT_TAKEN: 'Alguém acabou de marcar esse horário. Escolha outro.',
+  ONE_MAIN: 'Escolha só um serviço principal. Sobrancelha e depilação podem ser somadas.',
   RATE_LIMIT: 'Muitos agendamentos em pouco tempo. Tente de novo em alguns minutos.',
 };
 
@@ -78,11 +81,11 @@ export async function getBusy(day: string): Promise<Busy[]> {
   return (data ?? []) as Busy[];
 }
 
-export async function book(input: { name: string; phone: string; serviceId: string; day: string; time: string }): Promise<Booked> {
+export async function book(input: { name: string; phone: string; serviceIds: string[]; day: string; time: string }): Promise<Booked> {
   const { data, error } = await supabase.rpc('book_appointment', {
     p_name: input.name,
     p_phone: input.phone,
-    p_service_id: input.serviceId,
+    p_service_ids: input.serviceIds,
     p_starts_at: `${input.day}T${input.time}:00${SP_OFFSET}`,
   });
   if (error) throw new BookingError(error.message, explain(error));
