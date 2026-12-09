@@ -1,6 +1,6 @@
 import { CalendarCheck, Check, Clock, RefreshCw, Scissors } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { BRAND, PHOTOS } from '../brand';
+import { BRAND, PHOTOS, serviceImage } from '../brand';
 import { capitalize, fmt, formatPhone, money, onlyDigits } from '../lib/format';
 import {
   book,
@@ -64,6 +64,14 @@ export function Agendar() {
   const service = services.find((s) => s.id === serviceId) ?? null;
   const days = useMemo(() => (info?.work_days ? nextWorkDays(info.work_days, 14) : []), [info]);
 
+  // baixa as fotos dos serviços antes do clique, para trocar sem atraso
+  useEffect(() => {
+    for (const s of services) {
+      const src = serviceImage(s.name);
+      if (src) new Image().src = src;
+    }
+  }, [services]);
+
   // escolhe o primeiro dia automaticamente
   useEffect(() => {
     if (!day && days.length) setDay(days[0]);
@@ -115,6 +123,11 @@ export function Agendar() {
     setServiceId(id);
     setTime(null);
     setErrors((e) => ({ ...e, service: '' }));
+    // mostra a foto do serviço, que fica logo abaixo da lista
+    window.setTimeout(
+      () => document.querySelector('.bk-service-photo')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+      80,
+    );
   };
 
   const pickTime = (t: string) => {
@@ -291,6 +304,12 @@ export function Agendar() {
               </button>
             ))}
           </div>
+          {service && serviceImage(service.name) && (
+            <figure className="bk-service-photo" key={service.id}>
+              <img src={serviceImage(service.name)} alt={`Exemplo de ${service.name}`} />
+              <figcaption>{service.name}</figcaption>
+            </figure>
+          )}
           {errors.service && <p className="field-error">{errors.service}</p>}
         </section>
 
