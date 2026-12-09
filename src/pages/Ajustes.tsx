@@ -36,6 +36,7 @@ export function Ajustes() {
               <button className="service-row" onClick={() => setEditing(s)}>
                 <span className="service-row-name">
                   {s.name}
+                  {s.is_addon && <small>adicional</small>}
                   {!s.active && <small>fora da tabela</small>}
                 </span>
                 <span className="muted">{s.duration_min} min</span>
@@ -199,6 +200,7 @@ function ServiceForm({ service, onClose }: { service?: Service; onClose: () => v
   const [price, setPrice] = useState(service ? service.price.toFixed(2).replace('.', ',') : '');
   const [duration, setDuration] = useState(service?.duration_min ?? 30);
   const [active, setActive] = useState(service?.active ?? true);
+  const [addon, setAddon] = useState(service?.is_addon ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -219,6 +221,7 @@ function ServiceForm({ service, onClose }: { service?: Service; onClose: () => v
         price: Math.round(value * 100) / 100,
         duration_min: duration,
         active,
+        is_addon: addon,
         sort_order: service?.sort_order ?? services.length + 1,
       });
       await reloadCatalog();
@@ -267,6 +270,13 @@ function ServiceForm({ service, onClose }: { service?: Service; onClose: () => v
         <label className="check">
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           <span>Aparece na hora de agendar</span>
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={addon} onChange={(e) => setAddon(e.target.checked)} />
+          <span>
+            É um adicional (como sobrancelha): pode ser somado a um serviço principal ou marcado sozinho. Sem marcar, é
+            principal: o cliente escolhe só um por horário.
+          </span>
         </label>
       </form>
     </Modal>

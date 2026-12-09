@@ -2031,6 +2031,57 @@ dd .site-tag {
   color: var(--ouro-claro);
   font-weight: 600;
 }
+.bk-hint-top {
+  margin: -6px 0 12px;
+  font-size: 14px;
+}
+.bk-service-name {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.bk-check {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1.5px solid var(--linha);
+}
+.bk-check.is-round {
+  border-radius: 50%;
+}
+.bk-group-title {
+  margin: 4px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--marfim);
+}
+.bk-group-title span {
+  font-weight: 400;
+  color: var(--aco);
+}
+.bk-services + .bk-group-title {
+  margin-top: 18px;
+}
+.bk-service.is-on .bk-check {
+  background: var(--ouro);
+  border-color: var(--ouro);
+  color: #1a1408;
+}
+.bk-combo {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--r-sm);
+  background: var(--ouro-fundo);
+  color: #d8cfbd;
+  font-size: 15px;
+}
+.bk-combo strong {
+  color: var(--ouro-claro);
+}
 .bk-service-photo {
   position: relative;
   margin: 12px 0 0;

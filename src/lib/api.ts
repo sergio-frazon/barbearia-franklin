@@ -1,6 +1,6 @@
 import type { PostgrestError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import type { Appointment, AppointmentStatus, Client, Service, Settings } from './types';
+import type { Appointment, AppointmentItem, AppointmentStatus, Client, Service, Settings } from './types';
 
 /** Converte erros do banco em mensagens claras para a interface. */
 export function explain(err: PostgrestError | Error | null | undefined): string {
@@ -26,11 +26,11 @@ const num = <T extends { price: number | string }>(r: T) => ({ ...r, price: Numb
 
 // ---------------------------------------------------------------- serviços
 export const DEFAULT_SERVICES: Omit<Service, 'id' | 'active'>[] = [
-  { name: 'Corte de cabelo', price: 45, duration_min: 30, sort_order: 1 },
-  { name: 'Cabelo e barba', price: 80, duration_min: 60, sort_order: 2 },
-  { name: 'Somente barba', price: 45, duration_min: 30, sort_order: 3 },
-  { name: 'Sobrancelha', price: 20, duration_min: 15, sort_order: 4 },
-  { name: 'Depilação nasal e de orelha', price: 20, duration_min: 15, sort_order: 5 },
+  { name: 'Corte de cabelo', price: 45, duration_min: 30, sort_order: 1, is_addon: false },
+  { name: 'Cabelo e barba', price: 80, duration_min: 60, sort_order: 2, is_addon: false },
+  { name: 'Somente barba', price: 45, duration_min: 30, sort_order: 3, is_addon: false },
+  { name: 'Sobrancelha', price: 20, duration_min: 15, sort_order: 4, is_addon: true },
+  { name: 'Depilação nasal e de orelha', price: 20, duration_min: 15, sort_order: 5, is_addon: true },
 ];
 
 export async function listServices(): Promise<Service[]> {
@@ -45,6 +45,7 @@ export async function saveService(s: Partial<Service> & Pick<Service, 'name' | '
     duration_min: s.duration_min,
     active: s.active ?? true,
     sort_order: s.sort_order ?? 99,
+    is_addon: s.is_addon ?? false,
   };
   if (s.id) return unwrap(await supabase.from('services').update(payload).eq('id', s.id).select().single());
   return unwrap(await supabase.from('services').insert(payload).select().single());
@@ -160,18 +161,33 @@ export async function nextAppointments(limit = 6) {
 export interface AppointmentInput {
   id?: string;
   client_id: string;
-  service: Service;
+  /** um ou mais serviços, na ordem escolhida */
+  services: Service[];
   starts_at: Date;
   notes?: string | null;
 }
 
+/** serviços de um agendamento; registros antigos viram um item só */
+export function appointmentItems(a: Pick<Appointment, 'items' | 'service_id' | 'service_name' | 'price'>): AppointmentItem[] {
+  if (a.items?.length) return a.items.map((i) => ({ ...i, price: Number(i.price) }));
+  return [{ service_id: a.service_id, name: a.service_name, price: Number(a.price), duration_min: 0 }];
+}
+
 export async function saveAppointment(a: AppointmentInput) {
-  const ends = new Date(a.starts_at.getTime() + a.service.duration_min * 60_000);
+  const duration = a.services.reduce((t, s) => t + s.duration_min, 0);
+  const ends = new Date(a.starts_at.getTime() + duration * 60_000);
+  const items: AppointmentItem[] = a.services.map((s) => ({
+    service_id: s.id,
+    name: s.name,
+    price: s.price,
+    duration_min: s.duration_min,
+  }));
   const payload = {
     client_id: a.client_id,
-    service_id: a.service.id,
-    service_name: a.service.name,
-    price: a.service.price,
+    service_id: a.services[0].id,
+    service_name: a.services.map((s) => s.name).join(' + '),
+    price: Math.round(a.services.reduce((t, s) => t + s.price, 0) * 100) / 100,
+    items,
     starts_at: a.starts_at.toISOString(),
     ends_at: ends.toISOString(),
     notes: a.notes?.trim() || null,

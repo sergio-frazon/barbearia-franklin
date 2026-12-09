@@ -3,6 +3,7 @@ import { Ban, CalendarClock, Check, MessageCircle, Pencil, RotateCcw, UserPlus, 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  appointmentItems,
   listAppointments,
   listClients,
   saveAppointment,
@@ -12,7 +13,7 @@ import {
 } from '../lib/api';
 import { capitalize, fmt, formatPhone, hhmm, money, onlyDigits, whatsappLink } from '../lib/format';
 import { buildSlots, isWorkDay } from '../lib/time';
-import type { Appointment, Client, Service } from '../lib/types';
+import { toggleServiceId, type Appointment, type Client, type Service } from '../lib/types';
 import { useApp } from '../state/AppState';
 import { Button, Field, Input, Modal, StatusBadge, Textarea, useToast } from './ui';
 
@@ -228,12 +229,19 @@ function AppointmentSheet({
 function AppointmentForm({ appt, init, onClose }: { appt?: Appointment; init?: OpenNew; onClose: () => void }) {
   const { services, settings, refresh } = useApp();
   const toast = useToast();
-  const active = services.filter((s) => s.active || s.id === appt?.service_id);
+  const apptServiceIds = appt
+    ? appointmentItems(appt)
+        .map((i) => i.service_id)
+        .filter((id): id is string => !!id && services.some((s) => s.id === id))
+    : [];
+  const active = services.filter((s) => s.active || apptServiceIds.includes(s.id));
 
   const initialStart = appt ? new Date(appt.starts_at) : init?.start;
   const [client, setClient] = useState<Pick<Client, 'id' | 'full_name' | 'phone'> | null>(appt?.client ?? init?.client ?? null);
   const [newClient, setNewClient] = useState<{ name: string; phone: string } | null>(null);
-  const [serviceId, setServiceId] = useState<string>(appt?.service_id ?? active[0]?.id ?? '');
+  const [serviceIds, setServiceIds] = useState<string[]>(
+    apptServiceIds.length ? apptServiceIds : active[0] ? [active[0].id] : [],
+  );
   const [day, setDay] = useState(format(initialStart ?? new Date(), 'yyyy-MM-dd'));
   const [time, setTime] = useState<string | null>(initialStart ? format(initialStart, 'HH:mm') : null);
   const [notes, setNotes] = useState(appt?.notes ?? '');
@@ -241,7 +249,10 @@ function AppointmentForm({ appt, init, onClose }: { appt?: Appointment; init?: O
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const service: Service | undefined = active.find((s) => s.id === serviceId);
+  const chosen: Service[] = serviceIds.map((id) => active.find((s) => s.id === id)).filter((s): s is Service => !!s);
+  const duration = chosen.reduce((t, s) => t + s.duration_min, 0);
+  const total = chosen.reduce((t, s) => t + s.price, 0);
+  const toggle = (id: string) => setServiceIds((ids) => toggleServiceId(ids, id, active));
   const dayDate = useMemo(() => {
     const [y, m, d] = day.split('-').map(Number);
     return y ? new Date(y, m - 1, d) : null;
@@ -259,8 +270,8 @@ function AppointmentForm({ appt, init, onClose }: { appt?: Appointment; init?: O
   }, [dayDate]);
 
   const slots = useMemo(
-    () => (dayDate && settings && service ? buildSlots(dayDate, settings, service.duration_min, taken, appt?.id) : []),
-    [dayDate, settings, service, taken, appt?.id],
+    () => (dayDate && settings && duration ? buildSlots(dayDate, settings, duration, taken, appt?.id) : []),
+    [dayDate, settings, duration, taken, appt?.id],
   );
   const selected = slots.find((s) => format(s.start, 'HH:mm') === time);
 
@@ -273,13 +284,13 @@ function AppointmentForm({ appt, init, onClose }: { appt?: Appointment; init?: O
       const d = onlyDigits(newClient.phone);
       if (d.length < 10 || d.length > 11) errs.newPhone = 'Informe DDD e número, como (11) 98765-4321.';
     }
-    if (!service) errs.service = 'Escolha o serviço.';
+    if (!chosen.length) errs.service = 'Escolha pelo menos um serviço.';
     if (!dayDate) errs.day = 'Escolha a data.';
     if (!time) errs.time = 'Escolha um horário livre.';
     else if (!selected) errs.time = 'Esse horário não cabe neste serviço. Escolha outro.';
     else if (!selected.free) errs.time = 'Esse horário já está ocupado. Escolha outro.';
     setErrors(errs);
-    if (Object.keys(errs).length || !service || !selected) return;
+    if (Object.keys(errs).length || !chosen.length || !selected) return;
 
     setSaving(true);
     try {
@@ -290,7 +301,7 @@ function AppointmentForm({ appt, init, onClose }: { appt?: Appointment; init?: O
         setClient(c);
         setNewClient(null);
       }
-      await saveAppointment({ id: appt?.id, client_id: clientId!, service, starts_at: selected.start, notes });
+      await saveAppointment({ id: appt?.id, client_id: clientId!, services: chosen, starts_at: selected.start, notes });
       toast(appt ? 'Agendamento atualizado' : 'Agendamento criado');
       refresh();
       onClose();
@@ -314,7 +325,7 @@ function AppointmentForm({ appt, init, onClose }: { appt?: Appointment; init?: O
         <>
           <div className="total">
             <span>Total</span>
-            <strong className="num">{money(service?.price ?? 0)}</strong>
+            <strong className="num">{money(total)}</strong>
           </div>
           <Button variant="quiet" type="button" onClick={onClose}>
             Voltar
@@ -342,18 +353,23 @@ function AppointmentForm({ appt, init, onClose }: { appt?: Appointment; init?: O
         />
 
         <fieldset className="field">
-          <legend className="field-label">Serviço</legend>
-          <div className="service-grid" role="radiogroup">
+          <legend className="field-label">
+            Serviços{' '}
+            <span className="field-hint-inline">
+              {chosen.length > 1 ? `${chosen.length} escolhidos · ${duration} min` : '1 principal + adicionais (sobrancelha, depilação)'}
+            </span>
+          </legend>
+          <div className="service-grid" role="group">
             {active.map((s) => (
               <button
                 type="button"
                 key={s.id}
-                role="radio"
-                aria-checked={s.id === serviceId}
-                className={`service-opt ${s.id === serviceId ? 'is-on' : ''}`}
-                onClick={() => setServiceId(s.id)}
+                role="checkbox"
+                aria-checked={serviceIds.includes(s.id)}
+                className={`service-opt ${serviceIds.includes(s.id) ? 'is-on' : ''}`}
+                onClick={() => toggle(s.id)}
               >
-                <span className="service-name">{s.name}</span>
+                <span className="service-name">{s.is_addon ? `+ ${s.name}` : s.name}</span>
                 <span className="service-meta">
                   <span className="num">{money(s.price)}</span>
                   <span>{s.duration_min} min</span>

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useEditor } from '../components/AppointmentEditor';
 import { ClientForm } from '../components/ClientForm';
 import { Button, Empty, ErrorNote, Loading, StatusBadge, useToast } from '../components/ui';
-import { deleteClient, getClient, listClientAppointments, revenueOf } from '../lib/api';
+import { appointmentItems, deleteClient, getClient, listClientAppointments, revenueOf } from '../lib/api';
 import { fmt, formatPhone, hhmm, money, whatsappLink } from '../lib/format';
 import { useApp, useLoad } from '../state/AppState';
 
@@ -39,7 +39,7 @@ export function ClienteDetalhe() {
   const upcoming = history.filter((a) => a.status === 'agendado' && new Date(a.starts_at) >= now).reverse();
 
   const counts = new Map<string, number>();
-  done.forEach((a) => counts.set(a.service_name, (counts.get(a.service_name) ?? 0) + 1));
+  done.forEach((a) => appointmentItems(a).forEach((i) => counts.set(i.name, (counts.get(i.name) ?? 0) + 1)));
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   const maxCount = top[0]?.[1] ?? 1;
 
