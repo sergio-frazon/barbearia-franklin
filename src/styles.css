@@ -2031,6 +2031,33 @@ dd .site-tag {
   color: var(--ouro-claro);
   font-weight: 600;
 }
+.bk-service-photo {
+  position: relative;
+  margin: 12px 0 0;
+  border-radius: var(--r-md);
+  border: 1px solid var(--ouro);
+  overflow: hidden;
+  background: var(--couro);
+  aspect-ratio: 4 / 5;
+  max-height: 440px;
+  animation: rise 0.25s ease-out;
+}
+.bk-service-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+}
+.bk-service-photo figcaption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 14px 10px;
+  background: linear-gradient(180deg, transparent, rgba(22, 24, 27, 0.85));
+  font-weight: 600;
+}
 .bk-days {
   display: flex;
   gap: 8px;

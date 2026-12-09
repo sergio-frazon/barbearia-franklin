@@ -15,3 +15,25 @@ export const PHOTOS = {
   /** topo da página pública de agendamento (barba sendo feita) */
   agendar: '/fotos/1f39926b-37a5-43f8-ad3f-a0ee37f41444.jpg',
 };
+
+/**
+ * Foto de cada serviço na página de agendamento (pasta /public/fotos/servicos).
+ * A chave é o nome do serviço em minúsculas e sem acento. Serviço sem foto
+ * aqui simplesmente não mostra imagem.
+ */
+const SERVICE_PHOTOS: Record<string, string> = {
+  'corte de cabelo': '/fotos/servicos/corte-de-cabelo.jpg',
+  'cabelo e barba': '/fotos/servicos/cabelo-e-barba.jpg',
+  'somente barba': '/fotos/servicos/somente-barba.jpg',
+  'depilacao nasal e de orelha': '/fotos/servicos/depilacao-nasal.webp',
+  // 'sobrancelha': '/fotos/servicos/sobrancelha.jpg',
+};
+
+const normalize = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+
+export const serviceImage = (name: string): string | undefined => SERVICE_PHOTOS[normalize(name)];
